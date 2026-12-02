@@ -5,8 +5,8 @@ formulas and the LibreOffice recalc against it — three independent
 paths that must agree.
 
     python3 src/checks.py        (after the full pipeline + recalc:
-    soffice --headless --calc --convert-to xlsx --outdir outputs/.recalc
-    outputs/supplier_performance_report_SAMPLE.xlsx)
+    python3 src/recalc.py — LibreOffice headless recalc into
+    outputs/.recalc/)
 
 Exit code 0 when every check passes, 1 otherwise.
 """
@@ -565,7 +565,7 @@ if RECALC.exists():
           not errors, "; ".join(errors[:5]))
 else:
     print(f"  NOTE: no LibreOffice recalc copy found at {RECALC} — "
-          "recalc checks skipped")
+          "recalc checks skipped (run `python3 src/recalc.py` first)")
 
 # ── PDF ────────────────────────────────────────────────────────────────
 check("supplier_report.pdf exists", PDF.exists())

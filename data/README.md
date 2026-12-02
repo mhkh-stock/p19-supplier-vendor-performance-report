@@ -62,7 +62,7 @@ verifies that.
 
 ## Known quirks
 
-- **Fill rate is near-perfect everywhere (99.52–100%).** Short
+- **Fill rate is near-perfect everywhere (99.03–100% by supplier).** Short
   shipments are rare in this demo (suppliers usually deliver the
   full order), so fill rate barely separates suppliers — on a real
   file with real short shipments it matters more, and the workbook

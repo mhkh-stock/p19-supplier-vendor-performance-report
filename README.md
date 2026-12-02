@@ -72,7 +72,8 @@ workbook shows the PO count next to every share.
 | `src/build_workbook.py` | Builds the workbook: 6 sheets, live formulas |
 | `src/build_report.py` | Builds the 2-page PDF + charts from `outputs/summary.json` |
 | `src/checks.py` | Data-quality + reconciliation checks as code — 189 checks, all passing |
-| `requirements.txt` | Pinned: `openpyxl==3.1.2`, `reportlab==5.0.1`, `matplotlib==3.6.3` (Python 3.12) |
+| `src/recalc.py` | Recalculates the workbook's formulas with LibreOffice (headless) → `outputs/.recalc/` copy for the 67 recalc checks |
+| `requirements.txt` | Pinned: `openpyxl==3.1.2`, `reportlab==5.0.1`, `matplotlib==3.8.4` (Python 3.12) |
 
 ## How it fits together
 
@@ -189,9 +190,11 @@ zero error values.
 ## Reproduce it (2 minutes)
 
 ```bash
+python3 -m pip install -r requirements.txt  # first time only
 python3 src/generate_data.py   # rebuild the SAMPLE file (seed 20261115)
 python3 src/analyze.py         # summary.json + supplier_report.md
 python3 src/build_workbook.py  # outputs/supplier_performance_report_SAMPLE.xlsx
+python3 src/recalc.py          # LibreOffice recalc → outputs/.recalc/ (for the 67 recalc checks)
 python3 src/build_report.py    # outputs/supplier_report.pdf (2 pages)
 python3 src/checks.py          # 189 checks — expect all passing
 ```

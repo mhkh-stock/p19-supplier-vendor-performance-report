@@ -1,4 +1,6 @@
 # Pinned to the exact versions that built this delivery (verified Nov 2026).
+# matplotlib 3.8.4 is the oldest 3.x release with a Python 3.12 wheel —
+# 3.6.3 has none and fails to build from source on 3.12.
 openpyxl==3.1.2
 reportlab==5.0.1
-matplotlib==3.6.3
+matplotlib==3.8.4

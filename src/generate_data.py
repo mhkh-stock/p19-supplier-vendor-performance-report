@@ -15,8 +15,8 @@ things in it): each supplier has a fixed behaviour profile — on-time
 probability, defect rate, fill rate, promised lead time and a cost
 bias — so the scorecard has a real best supplier, a real worst
 supplier and a real cost story. BrightGadgets Pvt is the problem
-supplier on purpose (late, defective, over-quoted); Punjab Rice
-Traders is the reliable one. Delays, short shipments and defects
+supplier on purpose (late, defective, over-quoted); Faisalabad
+Textile Mills is the reliable one. Delays, short shipments and defects
 are drawn around those profiles with a seeded RNG, so every number
 in the report is measured from the file, never asserted.
 
