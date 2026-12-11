@@ -14,7 +14,10 @@ and produces:
 
 Run:  python3 src/build_report.py
 """
+import calendar
 import json
+import sys
+from datetime import date
 from pathlib import Path
 
 import matplotlib
@@ -40,6 +43,10 @@ CHART_MO = ROOT / "outputs" / "monthly_performance.png"
 CHART_SUP = ROOT / "outputs" / "supplier_scores.png"
 PDF = ROOT / "outputs" / "supplier_report.pdf"
 
+if not SUMMARY.exists():
+    print(f"summary not found: {SUMMARY}\n"
+          "run `python3 src/analyze.py` first.")
+    sys.exit(1)
 s = json.loads(SUMMARY.read_text(encoding="utf-8"))
 OV = s["overall"]
 TOT = s["total_pos"]
@@ -47,6 +54,15 @@ SUP = s["by_supplier"]
 CATS = s["categories"]
 MO = s["months"]
 ACTS = s["actions"]
+# period labels come from the summary (itself read from the data),
+# never typed: a different client's months must label themselves
+_start, _end = (date.fromisoformat(x) for x in s["period"].split(" to "))
+_first, _last = s["months"][0]["month"], s["months"][-1]["month"]
+
+
+def month_label(month, style="full"):
+    name = calendar.month_name[int(month[5:7])]
+    return name if style == "full" else name[:3]
 
 # monthly chart: on-time % bars + defect % line
 months = [m["month"] for m in MO]
@@ -61,9 +77,11 @@ ax1.set_xticks(list(x))
 ax1.set_xticklabels(months)
 ax2 = ax1.twinx()
 ax2.plot(x, df, marker="o", color="#C62828", label="Defect %")
-ax2.set_ylim(0, max(df) * 2)
+ax2.set_ylim(0, max(max(df) * 2, 1))  # a zero-defect file still plots
 ax2.set_ylabel("Defect %")
-ax1.set_title("Monthly performance — CityMart (SAMPLE, Jan–Jun 2026)")
+ax1.set_title("Monthly performance — CityMart (SAMPLE, "
+              f"{month_label(_first, 'short')}–{month_label(_last, 'short')} "
+              f"{_last[:4]})")
 fig.tight_layout()
 plt.savefig(CHART_MO, dpi=150)
 plt.close()
@@ -104,7 +122,9 @@ story = [
     Paragraph("CityMart — Supplier / Vendor Performance Report",
               styles["Title"]),
     Paragraph("Purchase orders analysed by supplier · "
-              "1 Jan – 30 Jun 2026 (6 months, 181 days) · SAMPLE data — "
+              f"{_start.day} {month_label(_first, 'short')} – "
+              f"{_end.day} {month_label(_last, 'short')} {_end.year} "
+              f"({len(MO)} months, {s['days']} days) · SAMPLE data — "
               "fictional retail buyer, generated for this delivery "
               "(seed 20261115)", styles["Normal"]),
     Spacer(1, 0.25 * cm),
@@ -148,8 +168,9 @@ story.append(Paragraph(
     f"rated At risk</b>"
     + (f": {', '.join(s['at_risk_suppliers'])}" if s["at_risk_suppliers"]
        else "") +
-    f"; {len(s['watch_suppliers'])} on Watch: "
-    f"{', '.join(s['watch_suppliers'])}.",
+    f"; {len(s['watch_suppliers'])} on Watch"
+    + (f": {', '.join(s['watch_suppliers'])}"
+       if s["watch_suppliers"] else "") + ".",
     styles["Normal"]))
 story.append(Spacer(1, 0.25 * cm))
 story.append(Paragraph("<b>Performance by product category</b>",
@@ -185,8 +206,9 @@ story.append(Image(str(CHART_MO), width=15.5 * cm, height=6.2 * cm))
 story.append(Spacer(1, 0.2 * cm))
 story.append(Paragraph(
     f"On-time delivery moved "
-    f"<b>{s['on_time_trend_jan_to_jun_points']:+.2f} points from January "
-    f"({MO[0]['on_time_pct']}%) to June ({MO[-1]['on_time_pct']}%)</b>.",
+    f"<b>{s['on_time_trend_first_to_last_points']:+.2f} points from "
+    f"{month_label(_first)} ({MO[0]['on_time_pct']}%) to "
+    f"{month_label(_last)} ({MO[-1]['on_time_pct']}%)</b>.",
     styles["Normal"]))
 story.append(Spacer(1, 0.25 * cm))
 story.append(Paragraph("<b>3 recommendations</b>", styles["Heading2"]))

@@ -71,7 +71,7 @@ workbook shows the PO count next to every share.
 | `src/analyze.py` | Recomputes every headline number from the raw CSV |
 | `src/build_workbook.py` | Builds the workbook: 6 sheets, live formulas |
 | `src/build_report.py` | Builds the 2-page PDF + charts from `outputs/summary.json` |
-| `src/checks.py` | Data-quality + reconciliation checks as code — 189 checks, all passing |
+| `src/checks.py` | Data-quality + reconciliation checks as code — 193 checks, all passing |
 | `src/recalc.py` | Recalculates the workbook's formulas with LibreOffice (headless) → `outputs/.recalc/` copy for the 67 recalc checks |
 | `requirements.txt` | Pinned: `openpyxl==3.1.2`, `reportlab==5.0.1`, `matplotlib==3.8.4` (Python 3.12) |
 
@@ -85,7 +85,7 @@ Client PO export (same columns) ──▶ src/analyze.py ──▶ summary.json
                                                  │              (6 sheets, live formulas)
                                                  ▼
                                        src/build_report.py ──▶ supplier_report.pdf (2 pages)
-                                                 ▲ src/checks.py verifies all of it (189 checks)
+                                                 ▲ src/checks.py verifies all of it (193 checks)
 ```
 
 ## Headline numbers (SAMPLE — CityMart, 6 months)
@@ -132,9 +132,9 @@ on PKR 864,213 of spend.
 
 | Category | POs | On-time % | Defect % | Fill % | Avg lead (d) | Cost var % | Spend (PKR) |
 |---|---|---|---|---|---|---|---|
-| Grocery | 62 | 90.32% | 1.91% | 99.88% | 5.77 | +1.19% | 2,638,536 |
 | Electronics | 58 | 70.69% | 4.38% | 99.55% | 11.31 | +2.19% | 4,156,082 |
 | Fashion | 54 | 85.19% | 2.42% | 100.0% | 12.46 | +1.30% | 4,481,933 |
+| Grocery | 62 | 90.32% | 1.91% | 99.88% | 5.77 | +1.19% | 2,638,536 |
 | Home & Kitchen | 66 | 84.85% | 3.33% | 99.52% | 9.15 | +1.68% | 5,759,679 |
 
 Electronics is the problem category on both axes at once: the
@@ -196,9 +196,12 @@ python3 src/analyze.py         # summary.json + supplier_report.md
 python3 src/build_workbook.py  # outputs/supplier_performance_report_SAMPLE.xlsx
 python3 src/recalc.py          # LibreOffice recalc → outputs/.recalc/ (for the 67 recalc checks)
 python3 src/build_report.py    # outputs/supplier_report.pdf (2 pages)
-python3 src/checks.py          # 189 checks — expect all passing
+python3 src/checks.py          # 193 checks — expect all passing
 ```
 
 On a real client file, replace `data/raw/purchase_orders_SAMPLE.csv`
 with the purchase-order export (same columns) and skip
-`generate_data.py` — everything downstream runs unchanged.
+`generate_data.py` — everything downstream runs unchanged: the
+supplier, category and month lists and the period are read from the
+file itself, never hardcoded. (`src/checks.py` verifies this sample
+delivery, so its expectations name the sample suppliers.)

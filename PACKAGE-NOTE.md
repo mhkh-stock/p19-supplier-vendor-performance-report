@@ -36,5 +36,5 @@ BrightGadgets Pvt found at 56.52 (At risk — 38.89% on time,
 9.84% defective) against Faisalabad Textile Mills at 96.53
 (100% on time), Electronics the worst category at 4.38%
 defective, on-time delivery up 9.76 points from January to June,
-189 automated checks passing, and a 2-page PDF the buyer sees
+193 automated checks passing, and a 2-page PDF the buyer sees
 before ordering.

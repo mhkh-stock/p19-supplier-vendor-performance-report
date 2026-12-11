@@ -320,28 +320,6 @@
   ],
   "categories": [
     {
-      "category": "Grocery",
-      "spend": 2638536.2,
-      "pos": 62,
-      "on_time_pos": 56,
-      "late_pos": 6,
-      "on_time_pct": 90.32,
-      "ordered_qty": 8329,
-      "received_qty": 8319,
-      "defective_qty": 159,
-      "defect_pct": 1.91,
-      "fill_pct": 99.88,
-      "line_value": 2638536.2,
-      "quoted_value": 2607580.0,
-      "cost_var_pct": 1.19,
-      "avg_lead_days": 5.77,
-      "avg_late_days": 0.39,
-      "cost_score": 0.7626,
-      "lead_score": 0.9226,
-      "score": 90.83,
-      "rating": "Good"
-    },
-    {
       "category": "Electronics",
       "spend": 4156081.95,
       "pos": 58,
@@ -383,6 +361,28 @@
       "cost_score": 0.739,
       "lead_score": 0.9296,
       "score": 88.38,
+      "rating": "Good"
+    },
+    {
+      "category": "Grocery",
+      "spend": 2638536.2,
+      "pos": 62,
+      "on_time_pos": 56,
+      "late_pos": 6,
+      "on_time_pct": 90.32,
+      "ordered_qty": 8329,
+      "received_qty": 8319,
+      "defective_qty": 159,
+      "defect_pct": 1.91,
+      "fill_pct": 99.88,
+      "line_value": 2638536.2,
+      "quoted_value": 2607580.0,
+      "cost_var_pct": 1.19,
+      "avg_lead_days": 5.77,
+      "avg_late_days": 0.39,
+      "cost_score": 0.7626,
+      "lead_score": 0.9226,
+      "score": 90.83,
       "rating": "Good"
     },
     {
@@ -552,7 +552,7 @@
       "on_time_change_points": 0.06
     }
   ],
-  "on_time_trend_jan_to_jun_points": 9.76,
+  "on_time_trend_first_to_last_points": 9.76,
   "weights": {
     "on_time": 40,
     "quality": 30,

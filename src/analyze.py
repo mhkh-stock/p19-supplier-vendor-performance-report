@@ -30,24 +30,19 @@ Writes:
 
     python3 src/analyze.py
 """
+import calendar
 import csv
 import json
+import sys
 from datetime import date
 from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parent.parent
 RAW = PROJECT / "data" / "raw"
-
-SUPPLIERS = [
-    "Punjab Rice Traders", "Lahore Spice House",
-    "Fresh Foods Distributors", "Karachi Electronics Wholesale",
-    "TechZone Supplies", "BrightGadgets Pvt",
-    "Faisalabad Textile Mills", "StyleHub Garments",
-    "CottonCraft Suppliers", "KitchenKing Traders",
-    "HomeEssentials Wholesale", "Cookware Centre",
-]
-CATEGORIES = ["Grocery", "Electronics", "Fashion", "Home & Kitchen"]
-MONTHS = [f"2026-{m:02d}" for m in range(1, 7)]
+# Supplier, category and month lists are read from the purchase-order
+# file itself (see main), never hardcoded: the same script must run
+# unchanged on a real client's export with different suppliers,
+# categories and months.
 
 W_ON_TIME, W_QUALITY, W_COST, W_LEAD = 40, 30, 15, 15
 
@@ -114,9 +109,19 @@ def supplier_stats(rows):
     }
 
 
+def month_name(month):
+    return calendar.month_name[int(month[5:7])]
+
+
 def main():
-    raw = list(csv.DictReader(
-        open(RAW / "purchase_orders_SAMPLE.csv", encoding="utf-8")))
+    raw_path = RAW / "purchase_orders_SAMPLE.csv"
+    if not raw_path.exists():
+        print(f"purchase-order file not found: {raw_path}")
+        sys.exit(1)
+    raw = list(csv.DictReader(open(raw_path, encoding="utf-8")))
+    if not raw:
+        print(f"no purchase orders in {raw_path} — nothing to analyse")
+        sys.exit(1)
     pos = []
     for r in raw:
         order, promised, actual = d(r["order_date"]), d(r["promised_date"]), \
@@ -144,13 +149,19 @@ def main():
             "cost_var": round(unit / quoted - 1, 4) if quoted else 0,
         })
     total = len(pos)
+    suppliers = sorted({r["supplier"] for r in pos})
+    categories = sorted({r["category"] for r in pos})
+    months = sorted({r["month"] for r in pos})
+    start = min(r["order_date"] for r in pos)
+    end = max(r["order_date"] for r in pos)
+    days = (d(end) - d(start)).days + 1
     overall = supplier_stats(pos)
     overall["spend"] = overall["line_value"]
     overall["excess_cost"] = round(
         overall["line_value"] - overall["quoted_value"], 2)
 
     by_sup = []
-    for s in SUPPLIERS:
+    for s in suppliers:
         rs = [r for r in pos if r["supplier"] == s]
         st = supplier_stats(rs)
         by_sup.append({"supplier": s, "category": rs[0]["category"],
@@ -162,7 +173,7 @@ def main():
     watch = [s for s in by_sup if s["rating"] == "Watch"]
 
     by_cat = []
-    for c in CATEGORIES:
+    for c in categories:
         rs = [r for r in pos if r["category"] == c]
         st = supplier_stats(rs)
         by_cat.append({"category": c, "spend": st["line_value"], **st})
@@ -170,7 +181,7 @@ def main():
     best_cat = min(by_cat, key=lambda c: c["defect_pct"])
 
     by_month = []
-    for m in MONTHS:
+    for m in months:
         rs = [r for r in pos if r["month"] == m]
         st = supplier_stats(rs)
         by_month.append({"month": m, "spend": st["line_value"], **st})
@@ -183,6 +194,10 @@ def main():
 
     # the three recommendations, built from the numbers above
     excess = round(worst["line_value"] - worst["quoted_value"], 2)
+
+    def quote_phrase(pct_value):
+        side = "over" if pct_value >= 0 else "under"
+        return f"{abs(pct_value)}% {side} quote"
     actions = [
         {
             "title": f"Put {worst['supplier']} on notice first",
@@ -191,7 +206,7 @@ def main():
                       f"{len(by_sup)} suppliers: only "
                       f"{worst['on_time_pct']}% on time, "
                       f"{worst['defect_pct']}% defective and "
-                      f"{worst['cost_var_pct']}% over quote on "
+                      f"{quote_phrase(worst['cost_var_pct'])} on "
                       f"PKR {worst['spend']:,.0f} of spend. Renegotiate "
                       "or shift its volume to "
                       f"{best['supplier']} before the next order cycle.",
@@ -207,24 +222,29 @@ def main():
                       "from this category before they reach the shelves.",
         },
         {
-            "title": "Stop paying over quote",
+            "title": ("Stop paying over quote"
+                      if overall["excess_cost"] >= 0
+                      else "Keep the under-quote saving"),
             "detail": f"Across all {total} POs the buyer paid "
-                      f"{overall['cost_var_pct']}% over quote — "
-                      f"PKR {overall['excess_cost']:,.0f} above the "
-                      f"quoted value on PKR "
+                      f"{quote_phrase(overall['cost_var_pct'])} — "
+                      f"PKR {abs(overall['excess_cost']):,.0f} "
+                      f"{'above' if overall['excess_cost'] >= 0 else 'below'} "
+                      f"the quoted value on PKR "
                       f"{overall['line_value']:,.0f} of spend. "
                       f"{worst['supplier']} alone accounts for "
-                      f"PKR {excess:,.0f} of that excess. Hold suppliers "
-                      "to the quoted price or re-quote before ordering.",
+                      f"PKR {abs(excess):,.0f} "
+                      f"{'of that excess' if excess >= 0 else 'below quote'}. "
+                      "Hold suppliers to the quoted price or re-quote "
+                      "before ordering.",
         },
     ]
 
     summary = {
         "buyer": "CityMart (SAMPLE)",
-        "period": "2026-01-01 to 2026-06-30",
-        "days": 181,
+        "period": f"{start} to {end}",
+        "days": days,
         "total_pos": total,
-        "suppliers": len(SUPPLIERS),
+        "suppliers": len(suppliers),
         "overall": overall,
         "by_supplier": by_sup,
         "best_supplier": best["supplier"],
@@ -242,7 +262,7 @@ def main():
         "worst_category": worst_cat["category"],
         "worst_category_defect_pct": worst_cat["defect_pct"],
         "months": by_month,
-        "on_time_trend_jan_to_jun_points": ot_trend,
+        "on_time_trend_first_to_last_points": ot_trend,
         "weights": {"on_time": W_ON_TIME, "quality": W_QUALITY,
                     "cost": W_COST, "lead_time": W_LEAD},
         "actions": actions,
@@ -306,9 +326,10 @@ def main():
     L = [
         "# P19 — Supplier / Vendor Performance Report: CityMart (SAMPLE)",
         "",
-        "**Period:** Thu 2026-01-01 → Tue 2026-06-30 (6 months, 181 days)",
+        f"**Period:** {d(start):%a} {start} → {d(end):%a} {end} "
+        f"({len(months)} months, {days} days)",
         f"**Purchase orders:** {total:,} · **Suppliers:** "
-        f"{len(SUPPLIERS)} · **Total spend:** "
+        f"{len(suppliers)} · **Total spend:** "
         f"PKR {ov['line_value']:,.0f} · **On-time:** "
         f"{ov['on_time_pct']}% · **Defect rate:** {ov['defect_pct']}% · "
         f"**Fill rate:** {ov['fill_pct']}% · **Cost vs quote:** "
@@ -380,8 +401,10 @@ def main():
                  f"{mo['fill_pct']}% | {mo['spend']:,.0f} | {chg} |")
     L += [
         "",
-        f"On-time delivery moved **{ot_trend:+.2f} points from January "
-        f"({by_month[0]['on_time_pct']}%) to June "
+        f"On-time delivery moved **{ot_trend:+.2f} points from "
+        f"{month_name(by_month[0]['month'])} "
+        f"({by_month[0]['on_time_pct']}%) to "
+        f"{month_name(by_month[-1]['month'])} "
         f"({by_month[-1]['on_time_pct']}%)**.",
         "",
         "## 5. Three recommendations",
@@ -398,7 +421,7 @@ def main():
     ]
     (PROJECT / "outputs" / "supplier_report.md").write_text(
         "\n".join(L) + "\n", encoding="utf-8")
-    print(f"POs {total:,}, suppliers {len(SUPPLIERS)}, "
+    print(f"POs {total:,}, suppliers {len(suppliers)}, "
           f"spend PKR {ov['line_value']:,.0f}, on-time "
           f"{ov['on_time_pct']}%, defect {ov['defect_pct']}%, "
           f"best {best['supplier']} ({best['score']}), "

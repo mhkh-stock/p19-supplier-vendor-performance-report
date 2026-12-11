@@ -281,8 +281,8 @@ check("JSON months match recompute",
 check("JSON weights are 40/30/15/15",
       s["weights"] == {"on_time": 40, "quality": 30, "cost": 15,
                        "lead_time": 15})
-check("JSON on-time trend Jan->Jun matches recompute",
-      s["on_time_trend_jan_to_jun_points"]
+check("JSON on-time trend first->last month matches recompute",
+      s["on_time_trend_first_to_last_points"]
       == round(by_month["2026-06"]["on_time_pct"]
                - by_month["2026-01"]["on_time_pct"], 2))
 check("JSON has 3 actions", len(s["actions"]) == 3)
@@ -451,6 +451,36 @@ for ws in wb.worksheets:
 check("no formula contains an unexpanded {placeholder}",
       not bad, "; ".join(bad[:3]))
 
+# ── regression: nothing sample-specific hardcoded downstream ──────────
+# analyze / build_workbook / build_report must read supplier, category
+# and month names from the file, so a real client's export (different
+# names, different months) runs unchanged. The sample names belong in
+# generate_data.py and in these checks only.
+_downstream = ""
+for _name in ("analyze.py", "build_workbook.py", "build_report.py"):
+    _downstream += (PROJECT / "src" / _name).read_text(encoding="utf-8")
+check("downstream scripts hardcode no sample supplier/category names",
+      not any(name in _downstream for name in SUPPLIERS + CATEGORIES))
+check("Orders derived-column formulas present on every row",
+      all(odw.cell(row=r, column=13).value == f"=I{r}*K{r}"
+          and odw.cell(row=r, column=17).value == f"=IF(G{r}<=F{r},1,0)"
+          and odw.cell(row=r, column=20).value
+          == f"=IF(L{r}=0,0,K{r}/L{r}-1)"
+          for r in range(2, total + 2)))
+check("Suppliers score + rating formulas present on every row",
+      all(isinstance(supw.cell(row=r, column=11).value, str)
+          and supw.cell(row=r, column=11).value.startswith(
+              f"=40*D{r}+30*(1-E{r})")
+          and supw.cell(row=r, column=12).value
+          == f'=IF(K{r}>=80,"Good",IF(K{r}>=60,"Watch","At risk"))'
+          for r in range(4, 4 + len(SUPPLIERS))))
+check("Category + Monthly formulas present on every row",
+      all(isinstance(ws.cell(row=r, column=c).value, str)
+          and ws.cell(row=r, column=c).value.startswith("=")
+          for ws, nrows in ((catw, len(CATEGORIES)),
+                            (mow, len(MONTHS)))
+          for r in range(4, 4 + nrows) for c in range(2, 11)))
+
 # ── LibreOffice recalculated values ────────────────────────────────────
 if RECALC.exists():
     wb2 = load_workbook(RECALC, data_only=True)
@@ -539,9 +569,12 @@ if RECALC.exists():
     c2 = wb2["By Category"]
     check("recalc Category TOTAL POs = 240",
           c2["B8"].value == 240, str(c2["B8"].value))
+    elec_row = next(r for r in range(4, 8)
+                    if c2.cell(row=r, column=1).value == "Electronics")
     check("recalc Electronics defect % matches recompute",
-          abs(c2["D5"].value - by_cat["Electronics"]["defect_pct"] / 100)
-          < 0.0005, str(c2["D5"].value))
+          abs(c2.cell(row=elec_row, column=4).value
+              - by_cat["Electronics"]["defect_pct"] / 100) < 0.0005,
+          str(c2.cell(row=elec_row, column=4).value))
     m2 = wb2["Monthly Trend"]
     check("recalc Monthly TOTAL POs = 240",
           m2["B10"].value == 240, str(m2["B10"].value))
@@ -570,14 +603,20 @@ else:
 # ── PDF ────────────────────────────────────────────────────────────────
 check("supplier_report.pdf exists", PDF.exists())
 if PDF.exists():
-    info = subprocess.run(["pdfinfo", str(PDF)], capture_output=True,
-                          text=True)
-    pages = re.search(r"Pages:\s+(\d+)", info.stdout)
-    check("PDF has exactly 2 pages",
-          pages is not None and int(pages.group(1)) == 2,
-          info.stdout.splitlines()[0] if info.stdout else "pdfinfo failed")
-    text = subprocess.run(["pdftotext", str(PDF), "-"], capture_output=True,
-                          text=True).stdout
+    try:
+        info = subprocess.run(["pdfinfo", str(PDF)], capture_output=True,
+                              text=True)
+        pages = re.search(r"Pages:\s+(\d+)", info.stdout)
+        check("PDF has exactly 2 pages",
+              pages is not None and int(pages.group(1)) == 2,
+              info.stdout.splitlines()[0] if info.stdout
+              else "pdfinfo failed")
+        text = subprocess.run(["pdftotext", str(PDF), "-"],
+                              capture_output=True, text=True).stdout
+    except FileNotFoundError:
+        check("PDF has exactly 2 pages", False,
+              "pdfinfo/pdftotext not installed (poppler-utils)")
+        text = ""
     check("PDF text contains total POs", "240" in text)
     check("PDF text contains best supplier",
           "Faisalabad Textile Mills" in text)

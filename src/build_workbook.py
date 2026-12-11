@@ -6,14 +6,17 @@
                            worst defect % via MAXIFS (written with the
                            _xlfn. prefix so LibreOffice and Excel
                            calculate them)
-  Suppliers              — 12-supplier scorecard: on-time %, defect %,
-                           fill %, lead/late days, cost variance,
-                           spend, weighted overall score + RAG rating,
-                           all live SUMIFS / COUNTIFS / AVERAGEIFS
-                           over Orders
-  By Category            — 4 categories, live formulas over Orders
-  Monthly Trend          — 6 months, live formulas over Orders
-  Orders                 — all 240 POs (values for the source columns,
+  Suppliers              — supplier scorecard (one row per supplier
+                           in the file): on-time %, defect %, fill %,
+                           lead/late days, cost variance, spend,
+                           weighted overall score + RAG rating, all
+                           live SUMIFS / COUNTIFS / AVERAGEIFS over
+                           Orders
+  By Category            — one row per category in the file, live
+                           formulas over Orders
+  Monthly Trend          — one row per month in the file, live
+                           formulas over Orders
+  Orders                 — all POs (values for the source columns,
                            live formulas for line value, lead/late
                            days, on-time flag, fill/defect/cost rates)
   Method                 — how to read it, the score weights and their
@@ -22,6 +25,8 @@
     python3 src/build_workbook.py
 """
 import csv
+import sys
+from datetime import date
 from pathlib import Path
 
 from openpyxl import Workbook
@@ -32,16 +37,10 @@ PROJECT = Path(__file__).resolve().parent.parent
 RAW = PROJECT / "data" / "raw"
 OUT = PROJECT / "outputs" / "supplier_performance_report_SAMPLE.xlsx"
 
-SUPPLIERS = [
-    "Punjab Rice Traders", "Lahore Spice House",
-    "Fresh Foods Distributors", "Karachi Electronics Wholesale",
-    "TechZone Supplies", "BrightGadgets Pvt",
-    "Faisalabad Textile Mills", "StyleHub Garments",
-    "CottonCraft Suppliers", "KitchenKing Traders",
-    "HomeEssentials Wholesale", "Cookware Centre",
-]
-CATEGORIES = ["Grocery", "Electronics", "Fashion", "Home & Kitchen"]
-MONTHS = [f"2026-{m:02d}" for m in range(1, 7)]
+# Supplier, category and month lists are read from the purchase-order
+# file itself (see main), never hardcoded: the same script must run
+# unchanged on a real client's export with different suppliers,
+# categories and months.
 HDR_FILL = PatternFill("solid", fgColor="1F4E79")
 HDR_FONT = Font(bold=True, color="FFFFFF", size=11)
 TITLE_FONT = Font(bold=True, size=14, color="1F4E79")
@@ -59,8 +58,21 @@ def style_header(ws, ncols, row=1):
 
 
 def main():
-    raw = list(csv.DictReader(
-        open(RAW / "purchase_orders_SAMPLE.csv", encoding="utf-8")))
+    raw_path = RAW / "purchase_orders_SAMPLE.csv"
+    if not raw_path.exists():
+        print(f"purchase-order file not found: {raw_path}")
+        sys.exit(1)
+    raw = list(csv.DictReader(open(raw_path, encoding="utf-8")))
+    if not raw:
+        print(f"no purchase orders in {raw_path} — nothing to build")
+        sys.exit(1)
+    suppliers = sorted({r["supplier"] for r in raw})
+    categories = sorted({r["category"] for r in raw})
+    months = sorted({r["month"] for r in raw})
+    start = min(r["order_date"] for r in raw)
+    end = max(r["order_date"] for r in raw)
+    days = (date.fromisoformat(end) - date.fromisoformat(start)).days + 1
+    sup_last = 3 + len(suppliers)  # last supplier row on Suppliers
     n = len(raw)
     last = n + 1  # last data row on Orders (row 1 = header)
 
@@ -122,7 +134,7 @@ def main():
         sup.cell(row=3, column=c, value=h)
     style_header(sup, 12, row=3)
     sup.freeze_panes = "A4"
-    for i, name in enumerate(SUPPLIERS):
+    for i, name in enumerate(suppliers):
         r = 4 + i
         sup.cell(row=r, column=1, value=name)
         # category is a value (from the raw file, one per supplier)
@@ -169,7 +181,7 @@ def main():
         sup.cell(row=r, column=11).number_format = AVG_FMT
         sup.cell(row=r, column=12).value = (
             f'=IF(K{r}>=80,"Good",IF(K{r}>=60,"Watch","At risk"))')
-    t = 4 + len(SUPPLIERS)  # total row = 16
+    t = 4 + len(suppliers)  # total row, below the supplier rows
     sup.cell(row=t, column=1, value="TOTAL (all suppliers)").font = Font(
         bold=True)
     sup.cell(row=t, column=3).value = f"=SUM(C4:C{t-1})"
@@ -204,8 +216,8 @@ def main():
     dash = wb.create_sheet("Dashboard", 0)
     dash["A1"] = "Supplier / Vendor Performance — CityMart (SAMPLE)"
     dash["A1"].font = TITLE_FONT
-    dash["A2"] = ("6 months, 2026-01-01 → 2026-06-30 · every number below "
-                  "is a live formula over the Orders sheet — change the "
+    dash["A2"] = (f"{len(months)} months, {start} → {end} · every number "
+                  "below is a live formula over the Orders sheet — change the "
                   "data and the report rebuilds itself. Overall score = "
                   "40 x on-time % + 30 x (1 - defect %) + 15 x cost "
                   "score + 15 x lead score; see the Method sheet.")
@@ -228,13 +240,15 @@ def main():
         ("Excess cost vs quote (PKR)",
          f"=SUM(Orders!M2:M{last})-SUM(Orders!N2:N{last})", PKR_FMT),
         ("Suppliers rated At risk",
-         '=COUNTIF(Suppliers!L4:L15,"At risk")', COUNT_FMT),
+         f'=COUNTIF(Suppliers!L4:L{sup_last},"At risk")', COUNT_FMT),
         ("Best supplier (score)",
-         '=INDEX(Suppliers!A4:A15,MATCH(MAX(Suppliers!K4:K15),'
-         'Suppliers!K4:K15,0))', None),
+         f'=INDEX(Suppliers!A4:A{sup_last},'
+         f'MATCH(MAX(Suppliers!K4:K{sup_last}),'
+         f'Suppliers!K4:K{sup_last},0))', None),
         ("Worst supplier (score)",
-         '=INDEX(Suppliers!A4:A15,MATCH(MIN(Suppliers!K4:K15),'
-         'Suppliers!K4:K15,0))', None),
+         f'=INDEX(Suppliers!A4:A{sup_last},'
+         f'MATCH(MIN(Suppliers!K4:K{sup_last}),'
+         f'Suppliers!K4:K{sup_last},0))', None),
     ]
     for i, (label, formula, fmt) in enumerate(kpis):
         r = 5 + i
@@ -247,9 +261,9 @@ def main():
     # 9 defect %, 10 fill %, 11 avg lead, 12 cost var %,
     # 13 excess cost, 14 at-risk count, 15 best supplier,
     # 16 worst supplier
-    dash.cell(row=15, column=3).value = "=MAX(Suppliers!K4:K15)"
+    dash.cell(row=15, column=3).value = f"=MAX(Suppliers!K4:K{sup_last})"
     dash.cell(row=15, column=3).number_format = AVG_FMT
-    dash.cell(row=16, column=3).value = "=MIN(Suppliers!K4:K15)"
+    dash.cell(row=16, column=3).value = f"=MIN(Suppliers!K4:K{sup_last})"
     dash.cell(row=16, column=3).number_format = AVG_FMT
     dash.column_dimensions["A"].width = 30
     dash.column_dimensions["B"].width = 30
@@ -267,7 +281,7 @@ def main():
     for c, h in enumerate(headers, start=1):
         dash.cell(row=tr + 1, column=c, value=h)
     style_header(dash, 8, row=tr + 1)
-    for i, m in enumerate(MONTHS):
+    for i, m in enumerate(months):
         r = tr + 2 + i  # rows 20..25
         dash.cell(row=r, column=1, value=m)
         dash.cell(row=r, column=2).value = (
@@ -301,8 +315,9 @@ def main():
             f"Orders!$C$2:$C${last},$A{r})/SUMIFS(Orders!$N$2:$N${last},"
             f"Orders!$C$2:$C${last},$A{r})-1)")
         dash.cell(row=r, column=8).number_format = PCT_FMT
-    t = tr + 2 + len(MONTHS)  # total row = 26
-    dash.cell(row=t, column=1, value="TOTAL (6 months)").font = Font(bold=True)
+    t = tr + 2 + len(months)  # monthly total row
+    dash.cell(row=t, column=1,
+              value=f"TOTAL ({len(months)} months)").font = Font(bold=True)
     dash.cell(row=t, column=2).value = f"=SUM(B{tr+2}:B{t-1})"
     dash.cell(row=t, column=3).value = f"=SUM(Orders!Q2:Q{last})/B{t}"
     dash.cell(row=t, column=3).number_format = PCT_FMT
@@ -325,18 +340,25 @@ def main():
     dash.cell(row=bw, column=1,
              value="Best on-time % (10+ POs)").font = Font(bold=True)
     dash.cell(row=bw, column=2).value = (
-        '=_xlfn.MAXIFS(Suppliers!$D$4:$D$15,Suppliers!$C$4:$C$15,">=10")')
+        f'=_xlfn.MAXIFS(Suppliers!$D$4:$D${sup_last},'
+        f'Suppliers!$C$4:$C${sup_last},">=10")')
     dash.cell(row=bw, column=2).number_format = PCT_FMT
     dash.cell(row=bw, column=3).value = (
-        "=INDEX(Suppliers!$A$4:$A$15,MATCH(B28,Suppliers!$D$4:$D$15,0))")
+        f"=INDEX(Suppliers!$A$4:$A${sup_last},"
+        f"MATCH(B{bw},Suppliers!$D$4:$D${sup_last},0))")
     dash.cell(row=bw + 1, column=1,
              value="Worst defect % (10+ POs)").font = Font(bold=True)
     dash.cell(row=bw + 1, column=2).value = (
-        '=_xlfn.MAXIFS(Suppliers!$E$4:$E$15,Suppliers!$C$4:$C$15,">=10")')
+        f'=_xlfn.MAXIFS(Suppliers!$E$4:$E${sup_last},'
+        f'Suppliers!$C$4:$C${sup_last},">=10")')
     dash.cell(row=bw + 1, column=2).number_format = PCT_FMT
     dash.cell(row=bw + 1, column=3).value = (
-        "=INDEX(Suppliers!$A$4:$A$15,MATCH(B29,Suppliers!$E$4:$E$15,0))")
-    for col, w in zip("ABCDEFGH", [12, 10, 12, 12, 10, 15, 12, 11]):
+        f"=INDEX(Suppliers!$A$4:$A${sup_last},"
+        f"MATCH(B{bw + 1},Suppliers!$E$4:$E${sup_last},0))")
+    # widths serve both blocks on this sheet: column A/B hold the KPI
+    # labels and values above and the monthly table below, so they
+    # stay wide enough for the longest KPI label / supplier name
+    for col, w in zip("ABCDEFGH", [30, 28, 16, 12, 10, 15, 12, 11]):
         dash.column_dimensions[col].width = w
 
     chart = BarChart()
@@ -444,10 +466,10 @@ def main():
     summary_sheet("By Category",
                   "Performance by product category — live formulas over "
                   "Orders",
-                  CATEGORIES, "category", "E", len(CATEGORIES))
+                  categories, "category", "E", len(categories))
     summary_sheet("Monthly Trend",
                   "Monthly performance — live formulas over Orders",
-                  MONTHS, "month", "C", len(MONTHS))
+                  months, "month", "C", len(months))
 
     # ── Method ─────────────────────────────────────────────────────────
     m = wb.create_sheet("Method")
@@ -455,9 +477,9 @@ def main():
     m["A1"].font = TITLE_FONT
     lines = [
         ("What this is", "A supplier / vendor performance report for "
-         "CityMart, a fictional Pakistani retail buyer. 6 months, "
-         "2026-01-01 → 2026-06-30, 181 days, 240 purchase orders, "
-         "12 suppliers, 4 categories."),
+         f"CityMart, a fictional Pakistani retail buyer. {len(months)} "
+         f"months, {start} → {end}, {days} days, {n} purchase orders, "
+         f"{len(suppliers)} suppliers, {len(categories)} categories."),
         ("Data", f"SAMPLE: {n:,} purchase orders. Generated by "
          "src/generate_data.py (seed 20261115). Demo data, never claimed "
          "as real client work. Each supplier was given a fixed behaviour "

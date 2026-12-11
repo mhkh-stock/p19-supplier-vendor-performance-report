@@ -7,12 +7,12 @@ in LibreOffice (headless), which calculates every formula, and saves
 the result as outputs/.recalc/supplier_performance_report_SAMPLE.xlsx.
 src/checks.py then reads the calculated values from that copy and
 compares them with the Python numbers — those are the 67 recalc
-checks that take the suite from 122 to 189.
+checks that take the suite from 126 to 193.
 
 The recalc copy is a local verification artefact: it is NOT uploaded
 to GitHub (see .gitignore). If LibreOffice is not installed, this
 script says so plainly and exits non-zero — the checks still run
-without it, but only the 122 non-recalc checks.
+without it, but only the 126 non-recalc checks.
 
 Run: python3 src/recalc.py   (after src/build_workbook.py)
 Output: outputs/.recalc/supplier_performance_report_SAMPLE.xlsx
@@ -41,7 +41,7 @@ def main():
               "Install LibreOffice and re-run `python3 src/recalc.py`, "
               "or open the workbook in Excel / Google Sheets instead.\n"
               "Without the recalc copy, `python3 src/checks.py` runs "
-              "122 checks; with it, all 189.")
+              "126 checks; with it, all 193.")
         sys.exit(1)
     RECALC_DIR.mkdir(parents=True, exist_ok=True)
     if RECALC.exists():
